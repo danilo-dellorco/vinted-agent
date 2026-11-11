@@ -108,9 +108,11 @@ def get_current_user_id(service: BrowserService) -> int:
 
     # 3. Interroga l'API per l'utente loggato
     try:
-        user_res = service.request_json("GET", "/api/v2/users/current")
-        if isinstance(user_res, dict) and "user" in user_res and "id" in user_res["user"]:
-            return int(user_res["user"]["id"])
+        status, text = service.fetch("GET", "/api/v2/users/current", {"Accept": "application/json, text/plain, */*"})
+        if status == 200:
+            user_res = json.loads(text)
+            if isinstance(user_res, dict) and "user" in user_res and "id" in user_res["user"]:
+                return int(user_res["user"]["id"])
     except Exception:
         pass
 
