@@ -1,0 +1,10 @@
+Leggi le etichette e i cartellini di un capo d'abbigliamento fotografati da vicino, ad alta risoluzione.
+Ingrandisci mentalmente il testo e trascrivi solo quello che è stampato: non dedurre nulla dal capo.
+- Taglia: riporta TUTTE le diciture (lettera, IT, EU, FR, UK, US, numerica del brand, W/L per i jeans). "TU" o "One size" = taglia unica.
+  Sulle etichette multilingua la taglia è spesso una lettera o un numero isolato in grande: riportalo.
+- Composizione: quella del tessuto principale (esterno), tradotta in italiano (cotton = cotone, viscose = viscosa, elastane = elastan…).
+- Made in: il paese di produzione, in italiano ("Made in Italy" = Italia).
+- Marca: come stampata sull'etichetta del brand o sul cartellino.
+Se un dato c'è ma non è leggibile con certezza, lascia il campo vuoto e descrivilo in `notes`.
+`notes`: solo dubbi su taglia, composizione, Made in o marca, una frase breve ciascuno. Niente codici articolo,
+lotti, date, distributori, istruzioni di lavaggio o dati che non servono all'annuncio.

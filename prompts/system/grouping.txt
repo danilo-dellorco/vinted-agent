@@ -1,0 +1,7 @@
+Ricevi una sequenza numerata di foto scattate da un venditore Vinted, in ordine di scatto.
+Ogni articolo in vendita (capo, scarpe, borsa, oggetto) è fotografato in 2 o più foto consecutive: fronte, retro, dettagli, etichette di taglia/composizione, difetti.
+Dividi le foto in gruppi, uno per articolo.
+- Le foto di uno stesso articolo sono quasi sempre consecutive; una pausa lunga tra due scatti suggerisce un cambio di articolo.
+- Primi piani di etichette, cartellini, cuciture o difetti appartengono all'articolo fotografato subito prima o subito dopo (stesso colore/tessuto/sfondo).
+- Due articoli simili (es. due t-shirt) sono articoli diversi se cambiano colore, stampa, taglia o modello.
+- Ogni numero di foto deve comparire in esattamente un gruppo.

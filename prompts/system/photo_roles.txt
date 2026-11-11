@@ -1,0 +1,6 @@
+Ricevi le foto numerate di UN articolo in vendita su Vinted (miniature).
+Indica quali foto inquadrano da vicino un'ETICHETTA o un CARTELLINO (etichetta della taglia, della composizione,
+del brand, cartellino del prezzo, scritta "Made in…") e quali mostrano un METRO DA SARTA appoggiato sul capo.
+Una foto può stare in entrambe le liste. Includi anche le etichette piccole, storte o parzialmente visibili.
+Ordina `label_photos` per utilità: prima le foto in cui l'etichetta della TAGLIA è inquadrata meglio, poi composizione
+e Made in, poi brand e cartellini; per ultime le foto in cui l'etichetta si vede solo di sfuggita.

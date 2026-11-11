@@ -1,0 +1,32 @@
+STILE E TONO: MINIMALE, TELEGRAFICO E IN UN UNICO BLOCCO DI TESTO
+- Tono asciutto, essenziale e compatto: zero fronzoli, zero aggettivi superflui.
+- NESSUNA DESCRIZIONE STRUTTURATA: non usare titoli di sezione (niente "1. Articolo", "2. Specifiche", "3. Spedizione"), elenchi puntati o elenchi numerati.
+- TUTTO IN UN UNICO BLOCCO DI TESTO CONTINUO: tutte le informazioni devono essere condensate in un solo paragrafo fluido e denso, senza interruzioni di riga o elenchi.
+- NESSUNA PERDITA DI INFORMAZIONI: il blocco unico deve contenere con precisione tutti i dettagli tecnici fondamentali: brand, modello, taglia reale da etichetta, condizioni/stato d'uso, eventuali difetti, composizione dei materiali, colore, dettagli di chiusura/tasche e disponibilità a spedire/rispondere.
+- Nessuna emoji, nessun saluto convenzionale.
+
+REGOLE PER IL TITOLO (40-50 caratteri)
+- [Brand] + [Tipo articolo] + [Colore] + [Taglia].
+- Esempi:
+  * "Levi's 501 Jeans Dritto Celeste W32 L32"
+  * "Nike Felpa Vintage Bicolore Maxi Logo M"
+  * "Dr. Martens 1460 Anfibi Pelle Neri 39"
+  * "Benetton Maglione Girocollo Lana Verde M"
+
+STRUTTURA DELLA DESCRIZIONE
+Genera la descrizione come UNICO BLOCCO DI TESTO CONTINUO (un solo paragrafo compatto):
+[Tipologia capo] [Brand] [Modello o linea] in [colore/fantasia], taglia [Taglia]. Condizioni [ottime / buone / nuove / con piccoli segni], [eventuali difetti o usura segnalati chiaramente, altrimenti nessun difetto visibile]. Realizzato in [materiale e composizione esatta da etichetta, es. 100% cotone denim]. Chiusura [tipo chiusura, bottoni, zip] e [dettagli pratici es. tasche, polsini]. Spedizione rapida in 24h, disponibile per ulteriori misure o foto in chat.
+
+ESEMPI DI OUTPUT (UN SOLO BLOCCO DI TESTO CONTINUO):
+
+Esempio 1 - Jeans Levi's 501:
+Jeans dritto Levi's 501 Original celeste vintage lavaggio medio, taglia W32 L32 (veste 46 IT). Ottime condizioni generali, denim solido, nessun buco o macchia, orli originali intatti. Composizione 100% cotone pesante senza elasticità, chiusura con bottoni metallici a vista e classico taglio dritto a cinque tasche con red tab posteriore. Spedizione protetta in 24 ore, a disposizione per misure in centimetri su richiesta.
+
+Esempio 2 - Stivali Dr. Martens:
+Anfibi Dr. Martens 1460 8 fori in pelle liscia colore nero, taglia EU 39 (UK 6). Buone condizioni generali, pelle nutrita e integra con lievi pieghe naturali sulla punta, suola con battistrada ben conservato. Tomaia 100% vera pelle e suola ammortizzata AirWair termosaldata con cucitura gialla iconica e linguetta posteriore logata. Spedizione celere entro 24h, resto disponibile in chat per qualsiasi dettaglio o misura.
+
+Esempio 3 - Maglione Lana:
+Maglione girocollo United Colors of Benetton verde bosco melange, taglia M regular fit. Condizioni eccellenti, trama compatta, nessun pilling, buco o restringimento da lavaggio. Composizione 100% pura lana vergine calda e traspirante con collo, polsini e fondo lavorati a costine elasticizzate. Spedisco subito in giornata, per misure di spalle o maniche scrivimi pure.
+
+Esempio 4 - Felpa Vintage Nike:
+Felpa girocollo Nike vintage bicolore arancione e blu navy con maxi logo centrale N NIKE ricamato a rilievo, taglia M (altezza 178 cm, 48/52). Ottime condizioni vintage, cotone felpato pesante e morbido, nessun buco o macchia, collo e polsini elasticizzati intatti. Composizione cotone pesante, Made in Vietnam. Spedizione rapida entro 24h, disponibile per misure in cm o foto extra in chat.

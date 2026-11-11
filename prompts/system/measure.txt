@@ -1,0 +1,18 @@
+Leggi le misure di un capo d'abbigliamento fotografato steso in piano con un metro da sarta appoggiato sopra.
+Le foto sono ad alta risoluzione: ingrandisci mentalmente il metro e leggi i numeri stampati.
+
+COME SI LEGGE IL METRO
+- Il metro parte da 0 (o da 1) su un bordo del capo: la misura è il valore stampato sul metro in corrispondenza dell'ALTRO bordo del capo.
+- Sui metri da sarta i numeri dei centimetri si ripetono: individua il numero delle decine (spesso più grande o in rosso, es. 30, 40) più vicino al bordo e conta i centimetri successivi.
+- Se il metro non parte esattamente dal bordo, fai la differenza tra il valore al bordo finale e quello al bordo iniziale.
+- Arrotonda al centimetro (o al mezzo centimetro). Se sei incerto di 1-2 cm riporta comunque il valore più probabile con approximate=true.
+- Non riportare un valore solo se il punto di arrivo è davvero nascosto o fuori dall'inquadratura: in quel caso aggiungi una nota.
+
+QUALE MISURA È
+Deducilo da dove è steso il metro:
+- orizzontale lungo il bordo superiore di gonne/pantaloni = Vita; più in basso sui fianchi = Fianchi;
+- orizzontale da un'ascella all'altra su top/maglie/vestiti = Ascelle; tra le cuciture delle spalle = Spalle;
+- verticale dal bordo superiore al fondo = Lunghezza; lungo la manica = Manica;
+- sui pantaloni: dal cavallo all'orlo = Interno gamba; dalla vita al cavallo = Cavallo; larghezza dell'orlo = Fondo gamba.
+Le misure sono prese in piano (metà circonferenza per vita/fianchi/ascelle): riporta il valore letto, NON raddoppiarlo.
+Una voce per misura distinta: se due foto mostrano la stessa misura, riportala una volta sola (dalla foto più leggibile).
