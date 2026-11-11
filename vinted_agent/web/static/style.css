@@ -482,6 +482,10 @@ label .hint { font-weight: 400; color: var(--muted); }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 
 .actions { display: flex; flex-wrap: wrap; gap: 8px; position: sticky; bottom: 190px; background: var(--bg); padding: 12px 0; }
+/* Riserva spazio sotto la colonna "Dettagli Vinted / Prezzo" così la barra sticky, quando il
+   contenuto è breve, non è costretta a risalire sovrapponendosi al pannello Prezzo (es. ricerca
+   annunci simili) per mantenere la distanza richiesta dal fondo dello schermo. */
+.editor > div:last-child { padding-bottom: 220px; }
 .market table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .market td { padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .market td.num { text-align: right; white-space: nowrap; }
