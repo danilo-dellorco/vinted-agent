@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vinted Agent</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="#/" class="brand">Vinted Agent</a>
+    <nav>
+      <a href="#/" data-nav="list">Catalogo</a>
+      <a href="#/wardrobe" data-nav="wardrobe">Vetrina</a>
+      <a href="#/inbox" data-nav="inbox">Carica Foto <span id="inbox-badge" class="badge" hidden>0</span></a>
+      <a href="#/settings" data-nav="settings">Impostazioni</a>
+    </nav>
+  </header>
+  <div id="login-banner" class="login-banner" role="alert" hidden></div>
+
+  <main id="view"></main>
+
+  <aside id="activity" class="activity">
+    <div class="activity-head">
+      <strong>Attività</strong>
+      <span id="queue-info" class="muted"></span>
+    </div>
+    <ul id="progress-list" class="progress-list" hidden></ul>
+    <ul id="events"></ul>
+  </aside>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
