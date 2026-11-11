@@ -1,6 +1,6 @@
 # Vinted Agent
 
-**Riduci drasticamente i tempi di catalogazione, editing e vendita su Vinted.**
+**Riduci drasticamente i tempi di catalogazione, editing e vendita su Vinted sfruttando il raggruppamento automatico e la generazione delle descrizioni tramite AI.**
 
 Vendere lotti di capi o svuotare l'armadio su Vinted richiede solitamente ore di noioso inserimento manuale (titoli, descrizioni, categorie a 4 livelli, taglie, colori e prezzi per ogni singolo articolo).
 
