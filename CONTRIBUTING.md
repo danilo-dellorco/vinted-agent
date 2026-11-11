@@ -1,10 +1,10 @@
-# Guida al Contributing
+# Guida per Contribuire
 
 Grazie per l'interesse nel contribuire a **Vinted Agent**! Per mantenere la codebase pulita, tracciabile e di alta qualità, invitiamo a seguire queste linee guida essenziali.
 
 ---
 
-## 🌿 Convenzione sui Branch
+## Convenzione sui Branch
 
 Crea sempre un branch dedicato partendo da `master`, utilizzando il prefisso appropriato:
 
@@ -20,7 +20,7 @@ git checkout -b feature/nuova-funzionalita
 
 ---
 
-## 📝 Convenzione sui Commit
+## Convenzione sui Commit
 
 Adottiamo lo standard **Conventional Commits** per mantenere la cronologia pulita e leggibile:
 
@@ -39,7 +39,7 @@ git commit -m "fix(uploader): handle expired session token error"
 
 ---
 
-## 🛠️ Flusso di Lavoro Locale
+## Flusso di Lavoro Locale
 
 1. **Configurazione ambiente**:
    ```bash
@@ -50,11 +50,11 @@ git commit -m "fix(uploader): handle expired session token error"
 2. **Verifiche prima del commit**:
    - Assicurati che l'app web si avvii regolarmente: `python -m vinted_agent serve`
    - Verifica i comandi CLI: `python -m vinted_agent check`
-   - **Privacy & Dati sensibili**: non includere mai file `.env`, cookie di sessione, credenziali o foto personali.
+   - **Privacy e dati sensibili**: non includere mai file `.env`, cookie di sessione, credenziali o foto personali.
 
 ---
 
-## 🚀 Pull Request
+## Pull Request
 
 1. Esegui il push sul tuo fork:
    ```bash
@@ -67,7 +67,7 @@ git commit -m "fix(uploader): handle expired session token error"
 
 ---
 
-## 💡 Segnalazione Bug e Suggerimenti
+## Segnalazione Bug e Suggerimenti
 
 - **Bug**: apri una Issue descrivendo i passaggi per riprodurre il problema, il sistema operativo e gli eventuali messaggi di errore del terminale (anonimizzati).
 - **Nuove idee**: apri una Issue di discussione prima di sviluppare modifiche architetturali estese.
