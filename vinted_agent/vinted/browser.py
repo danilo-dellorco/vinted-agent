@@ -23,6 +23,7 @@ import threading
 import time
 import uuid
 from concurrent.futures import Future
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable
 
@@ -101,6 +102,10 @@ _DATADOME_IFRAME_JS = """
 """
 
 
+# Dati dell'utente corrente: 200 se loggato, 401/403 se anonimo.
+_LOGIN_CHECK_PATH = "/api/v2/users/current"
+
+
 class NotLoggedIn(VintedError):
     pass
 
@@ -116,6 +121,8 @@ class BrowserService:
 
     # ------------------------------------------------------------ thread
     def call(self, fn: Callable[["BrowserService"], Any], timeout: float = 600) -> Any:
+        if threading.current_thread() is self._thread:  # già nel thread del browser: accodare bloccherebbe tutto
+            return fn(self)
         with self._lock:
             if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(target=self._loop, name="browser", daemon=True)
@@ -146,6 +153,9 @@ class BrowserService:
     def base_url(self) -> str:
         return self.cfg.base_url
 
+    def _url(self, path: str) -> str:
+        return path if path.startswith("https://") else self.base_url + path
+
     _CHROME_PATHS = (
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
         r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
@@ -164,7 +174,7 @@ class BrowserService:
             return "chrome" if self._chrome_exe() else None
         return None if wanted in ("", "chromium") else wanted
 
-    def _login_window_open(self) -> bool:
+    def login_window_open(self) -> bool:
         proc = getattr(self, "_login_proc", None)
         return proc is not None and proc.poll() is None
 
@@ -186,7 +196,7 @@ class BrowserService:
             except Exception:
                 log.info("[browser] la finestra di Chrome era stata chiusa: la riapro")
                 self._reset()
-        if self._login_window_open():
+        if self.login_window_open():
             raise VintedError("Chiudi prima la finestra di Chrome usata per il login, poi riprova.")
         profile = self.cfg.browser_profile_dir
         profile.mkdir(parents=True, exist_ok=True)
@@ -233,14 +243,23 @@ class BrowserService:
 
     def worker_goto(self, path: str):
         page = self.worker()
-        page.goto(self.base_url + path, wait_until="domcontentloaded", timeout=60000)
+        for attempt in range(3):
+            try:
+                page.goto(self.base_url + path, wait_until="domcontentloaded", timeout=60000)
+                break
+            except Exception as exc:  # un'altra navigazione della pagina ha interrotto la nostra
+                interrupted = "ERR_ABORTED" in str(exc) or "interrupted by another navigation" in str(exc)
+                if attempt == 2 or not interrupted:
+                    raise
+                log.info("[browser] apertura di %s interrotta, riprovo", path)
+                page.wait_for_timeout(1500)
         return page
 
     def fetch(self, method: str, path: str, headers: dict | None = None, body: str | None = None,
               photo: dict | None = None, retry_network: bool = True) -> tuple[int, str]:
         """retry_network=False per le richieste che non si possono ripetere senza rischi (creazione annuncio):
         un errore di rete viene sollevato come NetworkError invece di essere riprovato."""
-        args = {"method": method, "url": self.base_url + path, "headers": headers or {}, "body": body, "photo": photo}
+        args = {"method": method, "url": self._url(path), "headers": headers or {}, "body": body, "photo": photo}
         network_failures = 0
         for attempt in range(3 + len(_NETWORK_RETRY_WAITS)):
             page = self.worker()
@@ -276,14 +295,34 @@ class BrowserService:
         raise VintedError("fetch non riuscita")
 
     # ------------------------------------------------------------ login
-    def is_logged_in(self) -> bool:
-        status, text = self.fetch("GET", "/api/v2/inbox?page=1&per_page=1", {"Accept": "application/json"})
+    @staticmethod
+    def _login_result(status: int, text: str) -> dict:
+        """Interpreta la risposta di _LOGIN_CHECK_PATH. ok=None quando la risposta non dice nulla sul login
+        (DataDome, endpoint cambiato, errore del server): non va mai scambiato per "non loggato"."""
+        if is_datadome_challenge(text):
+            return {"ok": None, "message": "Verifica DataDome in corso: stato del login non determinabile"}
         if status == 200:
-            return True
-        if "user_login_required" in text or status in (401, 403):
-            return False
-        log.info("[browser] verifica login: HTTP %s %s", status, truncate(text, 120))
-        return False
+            try:
+                user = json.loads(text).get("user") or {}
+            except (ValueError, AttributeError):
+                user = {}
+            if user.get("id"):
+                name = user.get("login")
+                return {"ok": True, "message": f"Login valido: connesso come {name}" if name else "Login valido (browser)"}
+        elif status in (401, 403):
+            return {"ok": False, "message": "Non sei loggato: premi 'Apri browser per login' e accedi a Vinted "
+                                            "nella finestra di Chrome"}
+        log.warning("[browser] verifica login: risposta inattesa HTTP %s %s", status, truncate(text, 120))
+        return {"ok": None, "message": f"Stato del login non determinabile (HTTP {status})"}
+
+    def _check_session(self) -> dict:
+        """Verifica il login nel browser già aperto."""
+        headers = {"Accept": "application/json"}
+        result = self._login_result(*self.fetch("GET", _LOGIN_CHECK_PATH, headers))
+        if result["ok"] is False:  # token scaduto: ricaricando la pagina Vinted può rinnovarlo
+            self.worker_goto("/")
+            result = self._login_result(*self.fetch("GET", _LOGIN_CHECK_PATH, headers))
+        return result
 
     def open_login(self) -> None:
         """Apre un Chrome NORMALE (non automatizzato) sul profilo dedicato, per il login a mano.
@@ -296,7 +335,7 @@ class BrowserService:
             self._ctx.close()
             self._ctx = None
             self._worker = None
-        if self._login_window_open():
+        if self.login_window_open():
             return
         exe = self._chrome_exe() if self._channel() == "chrome" else self._pw.chromium.executable_path
         if not exe:
@@ -308,11 +347,48 @@ class BrowserService:
             "--new-window", self.base_url + "/",
         ])
 
+    @contextmanager
+    def _headless_page(self):
+        """Pagina vinted.it con il profilo dell'app in una sessione headless temporanea (nessuna finestra)."""
+        locale, _ = locale_for(self.cfg.domain)
+        ctx = self._pw.chromium.launch_persistent_context(
+            str(self.cfg.browser_profile_dir), channel=self._channel(), headless=True, locale=locale,
+            args=["--disable-blink-features=AutomationControlled"], ignore_default_args=["--enable-automation"],
+        )
+        try:
+            page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            page.goto(self.base_url + "/", wait_until="domcontentloaded", timeout=60000)
+            yield page
+        finally:
+            ctx.close()
+
+    def read(self, method: str, path: str, body: dict | None = None, accept: str = "application/json") -> str:
+        """Lettura da Vinted con la sessione loggata, senza aprire finestre: usa Chrome se è già aperto,
+        altrimenti una sessione headless temporanea. Solleva VintedError se Vinted non risponde 2xx."""
+        if self.login_window_open():
+            raise VintedError("la finestra di Chrome per il login è ancora aperta")
+        payload = json.dumps(body) if body is not None else None
+        extra = {"Accept": accept} | ({"Content-Type": "application/json"} if body is not None else {})
+        if self._ctx is not None:
+            status, text = self.fetch(method, path, self._headers() | extra, payload)
+        else:
+            if not self.cfg.browser_profile_dir.exists():
+                raise VintedError("login a Vinted non ancora fatto")
+            with self._headless_page() as page:
+                csrf = extract_first(_CSRF_PATTERNS, self._safe_content(page))
+                headers = {"Locale": locale_for(self.cfg.domain)[0]} | ({"X-Csrf-Token": csrf} if csrf else {}) | extra
+                result = page.evaluate(_FETCH_JS, {"method": method, "url": self._url(path), "headers": headers,
+                                                   "body": payload, "photo": None})
+            status, text = result["status"], result["text"]
+        if not 200 <= status < 300:
+            raise VintedError(f"{method} {path} HTTP {status}: {truncate(text, 200)}")
+        return text
+
     def login_check(self) -> dict:
         """Verifica leggera del login per il banner della web app: ok=True/False, oppure None se non
         è stato possibile capirlo (es. verifica DataDome). Se Chrome non è già aperto usa il profilo in
         una sessione headless temporanea, così non compare nessuna finestra."""
-        if self._login_window_open():
+        if self.login_window_open():
             return {"ok": False, "message": "La finestra di Chrome per il login è ancora aperta: "
                                             "completa il login e chiudila."}
         if self._ctx is not None:
@@ -320,40 +396,19 @@ class BrowserService:
         profile = self.cfg.browser_profile_dir
         if not profile.exists():
             return {"ok": False, "message": "Non hai ancora fatto il login a Vinted nel browser."}
-        locale, _ = locale_for(self.cfg.domain)
-        ctx = self._pw.chromium.launch_persistent_context(
-            str(profile), channel=self._channel(), headless=True, locale=locale,
-            args=["--disable-blink-features=AutomationControlled"], ignore_default_args=["--enable-automation"],
-        )
-        try:
-            page = ctx.pages[0] if ctx.pages else ctx.new_page()
-            page.goto(self.base_url + "/", wait_until="domcontentloaded", timeout=60000)
-            result = page.evaluate(_FETCH_JS, {"method": "GET", "url": self.base_url + "/api/v2/inbox?page=1&per_page=1",
+        with self._headless_page() as page:
+            result = page.evaluate(_FETCH_JS, {"method": "GET", "url": self.base_url + _LOGIN_CHECK_PATH,
                                                "headers": {"Accept": "application/json"}, "body": None, "photo": None})
-        finally:
-            ctx.close()
-        status, text = result["status"], result["text"]
-        if status == 200:
-            return {"ok": True, "message": "Login valido (browser)"}
-        if is_datadome_challenge(text):
-            return {"ok": None, "message": "Verifica DataDome in corso: stato del login non determinabile"}
-        if "user_login_required" in text or status in (401, 403):
-            return {"ok": False, "message": "Non sei loggato a Vinted nel browser."}
-        return {"ok": None, "message": f"Stato del login non determinabile (HTTP {status})"}
+        return self._login_result(result["status"], result["text"])
 
     def status(self) -> dict:
-        if self._login_window_open():
+        if self.login_window_open():
             return {"ok": False, "message": "La finestra di Chrome per il login è ancora aperta: "
-                                            "completa il login, CHIUDI la finestra e premi di nuovo 'Verifica connessione'."}
+                                            "completa il login e chiudila."}
         try:
-            logged = self.is_logged_in()
+            return self._check_session()
         except Exception as exc:
-            return {"ok": False, "message": f"Browser non disponibile: {exc}"}
-        return {
-            "ok": logged,
-            "message": "Login valido (browser)" if logged
-            else "Non sei loggato: premi 'Apri browser per login' e accedi a Vinted nella finestra di Chrome",
-        }
+            return {"ok": None, "message": f"Browser non disponibile: {exc}"}
 
     # ------------------------------------------------------------ DataDome
     def _wait_datadome(self, text: str, timeout: float = 180) -> None:
@@ -427,8 +482,8 @@ class BrowserService:
             log.info("[browser] uploadSessionId non presente nella pagina: ne genero uno (%s)", session_id)
         return session_id
 
-    def upload_photo(self, path: Path) -> int:
-        photo = {"b64": base64.b64encode(photo_for_upload(path, self.cfg)).decode(), "uuid": str(uuid.uuid4()),
+    def upload_photo(self, path: Path, session_id: str) -> int:
+        photo = {"b64": base64.b64encode(photo_for_upload(path, self.cfg)).decode(), "uuid": session_id,
                  "name": path.name}
         status, text = self._api("POST", "/api/v2/photos", self._headers(), photo=photo)
         if status not in (200, 201):
@@ -440,9 +495,8 @@ class BrowserService:
 
     def post_item(self, product: Product, session_id: str, photo_ids: list[int], package_size_id: int | None = None) -> tuple[int, str]:
         payload = {
-            "item": build_item_payload(product, photo_ids, package_size_id=package_size_id),
-            "feedback_id": None, "push_up": False, "parcel": None,
-            "upload_session_id": session_id, "ga_client_id": self.cfg.ga_client_id,
+            "item": build_item_payload(product, photo_ids, session_id, package_size_id=package_size_id),
+            "push_up": False, "parcel": None, "upload_session_id": session_id,
         }
         headers = self._headers() | {
             "Content-Type": "application/json",
@@ -453,25 +507,32 @@ class BrowserService:
         }
         try:
             # niente retry automatico: se la richiesta è arrivata a Vinted, ripeterla creerebbe un doppione
-            return self._api("POST", "/api/v2/item_upload/items", headers,
-                             body=json.dumps(payload, ensure_ascii=False), retry_network=False)
+            status, text = self._api("POST", "/api/v2/item_upload/items", headers,
+                                     body=json.dumps(payload, ensure_ascii=False), retry_network=False)
         except NetworkError as exc:
             raise NetworkError(
                 "Connessione persa mentre pubblicavo l'annuncio: potrebbe essere stato creato comunque. "
                 "Controlla su Vinted (I miei articoli) prima di riprovare; se c'è già, usa \u201cSegna pubblicati\u201d."
             ) from exc
+        if status not in (200, 201):  # errori spesso generici: teniamo richiesta e risposta complete per la diagnosi
+            path = self.cfg.data_dir / "last_rejection.json"
+            path.write_text(json.dumps({"product_id": product.id, "status": status, "response": text, "payload": payload},
+                                       ensure_ascii=False, indent=1), encoding="utf-8")
+            log.info("[browser] annuncio rifiutato: dettagli in %s", path)
+        return status, text
 
     def upload(self, product: Product, photo_paths: list[Path]) -> UploadedItem:
         errors = product.validation_errors()
         if errors:
             raise VintedError("Prodotto non pronto: " + "; ".join(errors))
-        if not self.is_logged_in():
+        # solo un "no" certo blocca: se lo stato è incerto decide _prepare_upload_page (redirect al login)
+        if self._check_session()["ok"] is False:
             raise NotLoggedIn("Non sei loggato su Vinted nel browser: usa 'Apri browser per login'")
         session_id = self._prepare_upload_page()
         photo_ids = []
         for index, path in enumerate(photo_paths[:20], start=1):
             try:
-                photo_ids.append(self.upload_photo(path))
+                photo_ids.append(self.upload_photo(path, session_id))
             except NetworkError as exc:
                 raise NetworkError(f"Upload della foto {index}/{min(len(photo_paths), 20)} non riuscito: {exc}. "
                                    "Nessun annuncio è stato creato: puoi riprovare.") from exc

@@ -5,7 +5,7 @@
 - attributi richiesti dal form          -> POST /api/v2/item_upload/attributes (taglie delle categorie nuove,
                                            attributi obbligatori extra come la lunghezza delle gonne)
 - annunci simili per stimare il prezzo   -> pagina /catalog (HTML renderizzato lato server)
-- prezzo suggerito (form di vendita)     -> /api/v2/item_price_suggestions?catalog_id=&brand_id=&status_id=&size_id=
+- prezzo suggerito (form di vendita)     -> POST api.<dominio>/upload-form-suggestions/item_price_suggestions (dic 2026)
 
 Le risposte di taglie e brand sono messe in cache in data/lookup_cache.json.
 """
@@ -18,7 +18,9 @@ import logging
 import re
 import statistics
 import threading
+import uuid
 from typing import Any
+from urllib.parse import urlencode
 
 from ..config import settings
 from .session import VintedSession, save_tokens
@@ -37,6 +39,28 @@ def get_session() -> VintedSession:
         if _session is None:
             _session = VintedSession()
         return _session
+
+
+def _browser_read(method: str, path: str, params: Any = None, body: dict | None = None,
+                  accept: str = "application/json") -> str:
+    from .browser import get_browser
+
+    if params:
+        path += "?" + urlencode(params)
+    try:
+        return get_browser().call(lambda b: b.read(method, path, body, accept), timeout=90)
+    except Exception as exc:
+        # logger "browser": i warning finiscono nel riquadro Attività, così il problema non passa inosservato
+        logging.getLogger("browser").warning("Lettura da Vinted non riuscita (%s): %s",
+                                             path.split("?")[0], str(exc) or type(exc).__name__)
+        raise
+
+
+def _get_json(path: str, params: dict[str, Any]) -> Any:
+    """Da fine 2026 Vinted risponde 403 alle letture anonime: in modalità browser si passa dal Chrome loggato."""
+    if settings.upload_mode == "browser":
+        return json.loads(_browser_read("GET", path, params))
+    return get_session().get_json(path, params=params, referer_path="/items/new")
 
 
 def reset_session() -> None:
@@ -126,7 +150,7 @@ def sizes_for_catalog(catalog_id: int, refresh: bool = False) -> list[dict]:
     key = f"sizes:{settings.domain}:{catalog_id}"
     if not refresh and (cached := _cache_get(key)) is not None:
         return cached
-    payload = get_session().get_json("/api/v2/size_groups", params={"catalog_ids": catalog_id}, referer_path="/items/new")
+    payload = _get_json("/api/v2/size_groups", {"catalog_ids": catalog_id})
     options = parse_size_groups(payload)
     if not options:
         # Categorie nuove (es. 5523 "Gonne", 2026) non hanno size_groups: le taglie esistono solo
@@ -168,13 +192,18 @@ def parse_attributes(payload: dict) -> list[dict]:
 
 def category_attributes(catalog_id: int, refresh: bool = False) -> list[dict]:
     """Attributi che il form di vendita richiede per una categoria (taglia, condizioni, lunghezza gonna…).
-    POST /api/v2/item_upload/attributes {"attributes": [{"code": "category", "value": [id]}]}: funziona senza login."""
+    POST /api/v2/item_upload/attributes {"attributes": [{"code": "category", "value": [id]}]}."""
     key = f"attributes:{settings.domain}:{catalog_id}"
     if not refresh and (cached := _cache_get(key)) is not None:
         return cached
+    request = {"attributes": [{"code": "category", "value": [catalog_id]}]}
+    if settings.upload_mode == "browser":
+        attributes = parse_attributes(json.loads(_browser_read("POST", "/api/v2/item_upload/attributes", body=request)))
+        _cache_set(key, attributes)
+        return attributes
     session = get_session()
     session.warm_up()
-    body = json.dumps({"attributes": [{"code": "category", "value": [catalog_id]}]})
+    body = json.dumps(request)
     headers = session.api_headers("/items/new") | {"Content-Type": "application/json"}
     response = session.request("POST", "/api/v2/item_upload/attributes", data=body, headers=headers)
     if response.status_code == 401 and session.access_token:
@@ -220,7 +249,7 @@ def search_brands(query: str, catalog_id: int | None = None) -> list[dict]:
     params: dict[str, Any] = {"keyword": query}
     if catalog_id:
         params["category_id"] = catalog_id
-    payload = get_session().get_json("/api/v2/item_upload/brands", params=params, referer_path="/items/new")
+    payload = _get_json("/api/v2/item_upload/brands", params)
     options = [{"id": int(b["id"]), "title": str(b["title"])}
                for b in (payload or {}).get("brands", []) if b.get("id") and b.get("title")]
     _cache_set(key, options)
@@ -247,7 +276,11 @@ def price_suggestion(catalog_id: int, brand_id: int | None = None, status_id: in
     (stessa categoria + condizioni), marcata con source="market".
     Restituisce {price, min, max, midpoint, sold_items, basis, brand_matched, source} oppure None.
     """
-    suggestion = _vinted_price_suggestion(catalog_id, brand_id, status_id, size_id)
+    try:
+        suggestion = _vinted_price_suggestion(catalog_id, brand_id, status_id, size_id)
+    except Exception as exc:  # endpoint non disponibile: resta la stima dagli annunci simili
+        log.info("[prezzo] suggerimento Vinted non disponibile: %s", exc)
+        suggestion = None
     if suggestion:
         return suggestion
     try:
@@ -279,6 +312,18 @@ def market_estimate(catalog_id: int, brand_id: int | None = None, status_id: int
     return None
 
 
+def _price_payload(params: dict) -> dict:
+    if settings.upload_mode != "browser":
+        return _get_json("/api/v2/item_price_suggestions", params)
+    attributes = [{"code": "size", "ids": [str(params["size_id"])]}] if params.get("size_id") else []
+    host = "https://api." + settings.base_url.split("://", 1)[1].removeprefix("www.")
+    return json.loads(_browser_read("POST", f"{host}/upload-form-suggestions/item_price_suggestions", body={
+        "category_id": params["catalog_id"], "brand_id": params.get("brand_id"),
+        "condition_id": params.get("status_id"), "model_metadata": None, "image_metadata": [],
+        "upload_session_id": str(uuid.uuid4()), "attributes": attributes,
+    }))
+
+
 def _vinted_price_suggestion(catalog_id: int, brand_id: int | None, status_id: int | None,
                              size_id: int | None) -> dict | None:
     base = {"catalog_id": catalog_id}
@@ -294,7 +339,7 @@ def _vinted_price_suggestion(catalog_id: int, brand_id: int | None, status_id: i
     attempts.append(("categoria + condizioni" + (" (senza brand)" if brand_id else ""), base))
 
     for basis, params in attempts:
-        payload = get_session().get_json("/api/v2/item_price_suggestions", params=params, referer_path="/items/new")
+        payload = _price_payload(params)
         suggestion = (payload or {}).get("price_suggestion")
         price = _amount((suggestion or {}).get("price"))
         if price is None:
@@ -331,7 +376,33 @@ def _to_float(text: str) -> float:
     return float(text)
 
 
+_JSON_STR = r'"(?:[^"\\]|\\.)*"'
+_PRODUCT_JSON = re.compile(rf'"productItem":\{{"id":(\d+),"title":({_JSON_STR}),"url":({_JSON_STR})'
+                           rf'.{{0,200}}?"price":\{{"amount":"([\d.]+)".{{0,600}}?"thumbnailUrl":({_JSON_STR}|null)')
+_LABEL_JSON = re.compile(rf'"accessibilityLabel":({_JSON_STR}).{{0,200}}?"itemId":"(\d+)"')
+
+
+def _parse_catalog_json(page: str) -> list[dict]:
+    """Annunci dai dati JSON incorporati nella pagina (da dicembre 2026 i link non hanno più il title)."""
+    data = re.sub(r'\\(["\\])', r"\1", page)  # il JSON è dentro una stringa JavaScript: toglie un livello di escape
+    labels = {item_id: json.loads(label) for label, item_id in _LABEL_JSON.findall(data)}
+    items: dict[str, dict] = {}
+    for item_id, title, url, price, photo in _PRODUCT_JSON.findall(data):
+        if item_id in items:
+            continue
+        title = json.loads(title)
+        fields = {k.strip().lower(): v.strip() for k, v in _FIELD.findall(labels.get(item_id, "").removeprefix(title))}
+        items[item_id] = {
+            "id": int(item_id), "title": title, "price": float(price), "brand": fields.get("brand", ""),
+            "size": fields.get("taglia", fields.get("size", "")), "condition": fields.get("condizioni", ""),
+            "url": settings.base_url + json.loads(url), "photo": json.loads(photo) or "",
+        }
+    return list(items.values())
+
+
 def parse_catalog_html(page: str) -> list[dict]:
+    if from_json := _parse_catalog_json(page):
+        return from_json
     items: dict[str, dict] = {}
     for href, item_id, raw_title in _ITEM_LINK.findall(page):
         if item_id in items:
@@ -365,7 +436,10 @@ def market_prices(search_text: str, catalog_id: int | None = None, brand_id: int
         params.append(("brand_ids[]", brand_id))
     if condition_id:
         params.append(("status_ids[]", condition_id))
-    page = get_session().get_html("/catalog", params=params)
+    if settings.upload_mode == "browser":
+        page = _browser_read("GET", "/catalog", params, accept="text/html")
+    else:
+        page = get_session().get_html("/catalog", params=params)
     items = parse_catalog_html(page)[:limit]
     prices = sorted(i["price"] for i in items)
     summary = {}

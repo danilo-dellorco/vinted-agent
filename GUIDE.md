@@ -30,11 +30,11 @@ Premi **Apri browser per login**: si apre una finestra di Chrome dedicata (con u
 
 ![Chrome aperto su vinted.it](docs/guide/login2.png)
 
-Accedi al tuo account Vinted in quella finestra (va bene anche il login con Google o Apple), poi **chiudi la finestra** e premi **Verifica connessione**.
+Accedi al tuo account Vinted in quella finestra (va bene anche il login con Google o Apple), poi **chiudi la finestra**: la verifica della connessione parte da sola (puoi ripeterla quando vuoi con **Verifica connessione**).
 
 ![Verifica in corso](docs/guide/login3.png)
 
-Quando compare **"Login valido (browser)"**, sei pronto: la sessione resta salvata nel profilo e non dovrai rifare il login a ogni avvio (solo quando Vinted la fa scadere).
+Quando compare **"Login valido"** con il nome del tuo account, sei pronto: la sessione resta salvata nel profilo e non dovrai rifare il login a ogni avvio (solo quando Vinted la fa scadere).
 
 ![Login verificato](docs/guide/loginverificato.png)
 

@@ -1095,7 +1095,10 @@ def test_connection():
         from ..vinted.browser import get_browser
 
         try:
-            return _remember_login(get_browser().call(lambda b: b.status(), timeout=120))
+            result = get_browser().call(lambda b: b.login_check(), timeout=120)
+            if result["ok"] is None:  # es. DataDome in headless: riprova con la finestra visibile
+                result = get_browser().call(lambda b: b.status(), timeout=120)
+            return _remember_login(result)
         except Exception as exc:
             return {"ok": False, "message": f"Browser non disponibile: {exc}"}
     from ..vinted.lookup import get_session
@@ -1137,6 +1140,14 @@ def login_status(refresh: bool = False):
     finally:
         _login_check_lock.release()
     return _remember_login(result) | {"checked_at": jobs.login_state["checked_at"]}
+
+
+@app.get("/api/browser/login-window")
+def browser_login_window():
+    """La finestra di login è ancora aperta? La web app lo chiede per verificare il login appena viene chiusa."""
+    from ..vinted.browser import get_browser
+
+    return {"open": get_browser().login_window_open()}
 
 
 @app.post("/api/browser/login")

@@ -141,8 +141,10 @@ def cmd_login(_: argparse.Namespace) -> int:
 
     browser = get_browser()
     browser.call(lambda b: b.open_login())
-    input("Accedi a Vinted nella finestra di Chrome, CHIUDI la finestra, poi premi Invio qui… ")
-    result = browser.call(lambda b: b.status())
+    print("Accedi a Vinted nella finestra di Chrome, poi chiudila: la verifica parte da sola…")
+    while browser.login_window_open():
+        time.sleep(1)
+    result = browser.call(lambda b: b.login_check())
     print(result["message"])
     return 0 if result["ok"] else 1
 

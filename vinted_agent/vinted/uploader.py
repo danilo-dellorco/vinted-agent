@@ -6,7 +6,6 @@ import csv
 import json
 import logging
 import time
-import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -81,35 +80,33 @@ def photo_for_upload(path: Path, cfg=None) -> bytes:
     return out
 
 
-def build_item_payload(product: Product, photo_ids: list[int], package_size_id: int | None = None) -> dict:
-    from .lookup import LEGACY_WOMEN_SIZE_MAP
+def build_item_payload(product: Product, photo_ids: list[int], upload_session_id: str,
+                       package_size_id: int | None = None) -> dict:
+    """Stessi campi inviati dal form web di Vinted (verificato sul suo JavaScript a dicembre 2026)."""
     from ..metadata import resolve_package_size_id
 
-    effective_size_id = LEGACY_WOMEN_SIZE_MAP.get(product.size_id, product.size_id) if product.size_id else None
     effective_package_size = package_size_id if package_size_id is not None else resolve_package_size_id(product.catalog_id, product.package_size_id)
     return {
         "id": None,
         "currency": (product.currency or "EUR").upper(),
-        "temp_uuid": str(uuid.uuid4()),
+        "temp_uuid": upload_session_id,  # nel form è l'id della sessione di upload, non un UUID a caso
         "title": product.title.strip(),
         "description": product.description.strip(),
         # Brand non presente su Vinted (nessun brand_id) -> "Annuncio senza brand": nel form web di
         # Vinted è l'id speciale 1 (un brand vuoto viene rifiutato con "Compila il campo brand").
         "brand_id": product.brand_id or NO_BRAND_ID,
         "brand": product.brand if product.brand_id else NO_BRAND_TITLE,
-        "size_id": effective_size_id,
         "catalog_id": product.catalog_id,
         "isbn": None,
-        "is_unisex": product.is_unisex,
-        "price": _trim_float(product.price or 0),
+        "imei": None,
+        "price": str(_trim_float(product.price or 0)),
         "package_size_id": effective_package_size,
-        "shipment_prices": {"domestic": None, "international": None},
+        "shipment_prices": {"domestic": None},
         "color_ids": product.color_ids[:2],
         "assigned_photos": [{"id": pid, "orientation": 0} for pid in photo_ids],
         "measurement_length": None,
         "measurement_width": None,
-        # Nel form attuale di Vinted taglia e condizioni sono "attributi dinamici": il campo size_id
-        # in cima al payload viene ignorato e la taglia va qui (altrimenti: "Compila il campo taglia").
+        # taglia e condizioni sono "attributi dinamici": vanno qui, non in cima al payload
         "item_attributes": build_item_attributes(product),
         "manufacturer": None,
         "manufacturer_labelling": None,
@@ -134,10 +131,10 @@ class Uploader:
             )
         return session_id
 
-    def upload_photo(self, path: Path, _retry: bool = True) -> int:
+    def upload_photo(self, path: Path, session_id: str, _retry: bool = True) -> int:
         mime = CurlMime()
         mime.addpart(name="photo[type]", data=b"item")
-        mime.addpart(name="photo[temp_uuid]", data=str(uuid.uuid4()).encode())
+        mime.addpart(name="photo[temp_uuid]", data=session_id.encode())
         mime.addpart(name="photo[file]", filename=path.name, content_type="image/jpeg", data=photo_for_upload(path))
         try:
             response = self.s.request("POST", "/api/v2/photos", multipart=mime, headers=self.s.api_headers())
@@ -146,7 +143,7 @@ class Uploader:
 
         if is_datadome_challenge(response.text) and _retry:
             self.s.solve_datadome(response.text)
-            return self.upload_photo(path, _retry=False)
+            return self.upload_photo(path, session_id, _retry=False)
         if response.status_code not in (200, 201):
             raise VintedError(f"upload foto HTTP {response.status_code}: {truncate(response.text, 400)}")
         photo_id = (response.json() or {}).get("id")
@@ -168,12 +165,10 @@ class Uploader:
 
     def post_item(self, product: Product, upload_session_id: str, photo_ids: list[int]) -> UploadedItem:
         payload = {
-            "item": build_item_payload(product, photo_ids),
-            "feedback_id": None,
+            "item": build_item_payload(product, photo_ids, upload_session_id),
             "push_up": False,
             "parcel": None,
             "upload_session_id": upload_session_id,
-            "ga_client_id": self.s.cfg.ga_client_id,
         }
         body = json.dumps(payload, ensure_ascii=False)
         response = self._post_item(body)
@@ -214,7 +209,7 @@ class Uploader:
         log.info("[session] upload_session_id=%s", session_id)
         photo_ids = []
         for index, path in enumerate(photo_paths[:20], start=1):
-            photo_ids.append(self.upload_photo(path))
+            photo_ids.append(self.upload_photo(path, session_id))
             log.info("[photo] caricata %d/%d id=%s", index, len(photo_paths), photo_ids[-1])
         return self.post_item(product, session_id, photo_ids)
 

@@ -2076,7 +2076,7 @@ async function renderSettings() {
           <h2>Account Vinted (${esc(s.domain)})</h2>
           <p class="muted">Gli annunci vengono pubblicati tramite una finestra di Chrome dedicata, con un profilo separato
           (<code>data/browser-profile</code>). Il login si fa <strong>una volta sola</strong>: premi il pulsante, accedi a Vinted nella finestra
-          di Chrome che si apre (va bene anche con Google/Apple), poi <strong>chiudi quella finestra</strong> e premi “Verifica connessione”.</p>
+          di Chrome che si apre (va bene anche con Google/Apple), poi <strong>chiudi quella finestra</strong>: la connessione viene verificata da sola.</p>
           <div class="actions" style="position:static">
             <button id="b-login" class="primary">Apri browser per login</button>
             <button id="s-test">Verifica connessione</button>
@@ -2179,25 +2179,14 @@ async function renderSettings() {
       renderSettings();
     } catch (e) { toast(e.message, true); }
   };
-  if ($("#b-login")) $("#b-login").onclick = async () => {
-    $("#s-result").innerHTML = `<p class="muted">Apertura di Chrome…</p>`;
-    try {
-      await api("/api/browser/login", { method: "POST" });
-      $("#s-result").innerHTML = `<p>Chrome è aperto su ${esc(s.domain)}: accedi al tuo account, poi <strong>chiudi la finestra</strong> e premi “Verifica connessione”.</p>`;
-    } catch (e) { $("#s-result").innerHTML = `<p style="color:var(--danger)">${esc(e.message)}</p>`; }
-  };
+  if ($("#b-login")) $("#b-login").onclick = startLogin;
   if ($("#s-save")) $("#s-save").onclick = async () => {
     const access = $("#s-access").value.trim();
     if (!access) { toast("Inserisci almeno access_token_web", true); return; }
     try { await api("/api/settings/tokens", { method: "PUT", json: { access_token: access, refresh_token: $("#s-refresh").value.trim() } }); toast("Token salvati"); renderSettings(); }
     catch (e) { toast(e.message, true); }
   };
-  $("#s-test").onclick = async () => {
-    $("#s-result").innerHTML = `<p class="muted">Verifica in corso…</p>`;
-    const r = await api("/api/settings/test", { method: "POST" });
-    $("#s-result").innerHTML = `<p style="color:${r.ok ? "var(--ok)" : "var(--danger)"}">${esc(r.message)}${r.status ? ` (HTTP ${r.status})` : ""}${r.datadome ? " — challenge DataDome rilevata" : ""}</p>`;
-    checkLogin();
-  };
+  $("#s-test").onclick = verifyLogin;
   if ($("#btn-copy-lan")) $("#btn-copy-lan").onclick = () => {
     navigator.clipboard.writeText($("#s-lan-url").value);
     toast("Indirizzo copiato negli appunti");
@@ -2247,6 +2236,50 @@ async function renderSettings() {
       toast(e.message, true);
     }
   };
+}
+
+// ------------------------------------------------------------------ login Vinted
+// Esito nel pannello delle Impostazioni se è aperto, altrimenti come toast.
+function showLoginResult(message, color = "var(--muted)", isError = false) {
+  const box = $("#s-result");
+  if (box) box.innerHTML = `<p style="color:${color}">${esc(message)}</p>`;
+  else toast(message, isError);
+}
+
+async function verifyLogin() {
+  if ($("#s-result")) showLoginResult("Verifica in corso…");
+  try {
+    const r = await api("/api/settings/test", { method: "POST" });
+    const extra = (r.status ? ` (HTTP ${r.status})` : "") + (r.datadome ? " — challenge DataDome rilevata" : "");
+    showLoginResult((r.message || "") + extra, r.ok ? "var(--ok)" : "var(--danger)", !r.ok);
+  } catch (e) {
+    showLoginResult(e.message, "var(--danger)", true);
+  }
+  checkLogin();
+}
+
+// Apre Chrome per il login e, appena l'utente chiude la finestra, verifica la connessione da solo.
+let loginPoll = null;
+async function startLogin() {
+  clearInterval(loginPoll);
+  if ($("#s-result")) showLoginResult("Apertura di Chrome…");
+  try {
+    await api("/api/browser/login", { method: "POST" });
+  } catch (e) {
+    showLoginResult(e.message, "var(--danger)", true);
+    return;
+  }
+  showLoginResult("Chrome è aperto: accedi a Vinted, poi chiudi la finestra. La verifica parte da sola.");
+  const poll = setInterval(async () => {
+    try {
+      const { open } = await api("/api/browser/login-window");
+      if (open || loginPoll !== poll) return;
+      clearInterval(poll);
+      loginPoll = null;
+      verifyLogin();
+    } catch (e) { /* server non raggiungibile: riprova al prossimo giro */ }
+  }, 2000);
+  loginPoll = poll;
 }
 
 // ------------------------------------------------------------------ banner login
@@ -2569,14 +2602,7 @@ async function renderWardrobe(forceReload = false) {
   $("#btn-refresh-wardrobe")?.addEventListener("click", () => renderWardrobe(true));
 
   // Listener Login Browser
-  $("#btn-wardrobe-login")?.addEventListener("click", async () => {
-    try {
-      await api("/api/browser/login", { method: "POST" });
-      toast("Finestra di Chrome aperta: esegui il login a Vinted e poi richiudila.");
-    } catch (e) {
-      toast(`Errore apertura browser: ${e.message}`, true);
-    }
-  });
+  $("#btn-wardrobe-login")?.addEventListener("click", startLogin);
 
   // Listener Filtri Intelligenti
   $$(".smart-btn", view).forEach((btn) => {
